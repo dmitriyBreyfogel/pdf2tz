@@ -77,8 +77,8 @@ class MaintenancePlanServiceTest {
         assertTrue(instruction.getValue().contains("каждый явно упомянутый в нём требуемый расходуемый материал"));
         assertTrue(instruction.getValue().contains("в frequency нет объединённых условий"));
         assertTrue(instruction.getValue().contains("Изделие эксплуатируется в Российской Федерации"));
-        assertTrue(instruction.getValue().contains("прямо обозначен как применимый к Российской Федерации"));
-        assertTrue(instruction.getValue().contains("не угадывай применимый режим"));
+        assertTrue(instruction.getValue().contains("Вариант «вне США» или «не для США» включает РФ"));
+        assertTrue(instruction.getValue().contains("Вариант «только США» к РФ не относится"));
         assertTrue(instruction.getValue().contains("короткое основное наименование медицинского изделия"));
         assertTrue(instruction.getValue().contains("registrationNumber всегда возвращай null"));
         assertTrue(instruction.getValue().contains("первоначальной установки"));
@@ -86,5 +86,8 @@ class MaintenancePlanServiceTest {
         assertTrue(instruction.getValue().contains("не позднее предела"));
         assertTrue(instruction.getValue().contains("пройди каждый [CHUNK] по порядку"));
         assertTrue(instruction.getValue().contains("Упаковка, маркировка отправления"));
+        assertTrue(instruction.getValue().contains("их собственную регулярную очистку, дезинфекцию или стерилизацию"));
+        assertTrue(instruction.getValue().contains("Если одноразовость ткани не указана"));
+        assertTrue(instruction.getValue().contains("само по себе не задаёт частоту"));
     }
 }
