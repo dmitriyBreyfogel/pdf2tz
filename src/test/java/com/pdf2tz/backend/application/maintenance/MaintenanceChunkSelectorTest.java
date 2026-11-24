@@ -28,7 +28,49 @@ class MaintenanceChunkSelectorTest {
         MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> Set.of(2));
         DocumentChunk safety = new DocumentChunk(2, new SectionPath(List.of(new com.pdf2tz.backend.application.pdf.model.structure.SectionHeading(1, "Safety instructions", 2))), PageRange.single(2), "Inspect before use", 10);
 
-        assertEquals(List.of(1), selector.select(List.of(chunk(1, "Device manual"), safety)).stream().map(DocumentChunk::chunkNumber).toList());
+        assertEquals(List.of(), selector.select(List.of(chunk(1, "Device manual"), safety)).stream().map(DocumentChunk::chunkNumber).toList());
+    }
+
+    @Test
+    void retainsRootLevelLampReplacementWithoutStatedFrequency() {
+        MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> Set.of());
+
+        assertEquals(List.of(1, 2), selector.select(List.of(
+                chunk(1, "XENON NOVA instruction manual"),
+                chunk(2, "Instandhaltung Maintenance Mantenimiento. Lamp replacement. Carefully remove the xenon lamp.")
+        )).stream().map(DocumentChunk::chunkNumber).toList());
+    }
+
+    @Test
+    void retainsAnnualInspectionAndFollowingProcedureChunk() {
+        MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> Set.of());
+        List<DocumentChunk> chunks = List.of(
+                chunk(1, "Device manual"),
+                new DocumentChunk(2, SectionPath.root(), new PageRange(41, 45),
+                        "The unit should be inspected and functionally checked once a year.", 20),
+                new DocumentChunk(3, SectionPath.root(), new PageRange(45, 49),
+                        "Mechanical inspection. Clean the power cord with a damp cloth.", 20)
+        );
+
+        assertEquals(List.of(1, 2, 3), selector.select(chunks).stream().map(DocumentChunk::chunkNumber).toList());
+    }
+
+    @Test
+    void doesNotTreatCatalogueUseAsMaintenanceEvidence() {
+        MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> Set.of());
+
+        assertEquals(List.of(), selector.select(List.of(chunk(1,
+                "Product catalogue. The tip can be replaced during surgery when another tip is needed."))));
+    }
+
+    @Test
+    void excludesTechnicalDataSectionWithIncidentalInspectionTerms() {
+        MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> Set.of());
+        DocumentChunk specifications = withPath(2,
+                List.of(new SectionHeading(1, "Technical specifications", 2)),
+                "Inspect signal levels once a year in this example.");
+
+        assertEquals(List.of(), selector.select(List.of(chunk(1, "Device manual"), specifications)));
     }
 
     @Test

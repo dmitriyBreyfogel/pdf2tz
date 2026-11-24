@@ -59,6 +59,10 @@ public class MaintenancePlanService {
 
     private String select(List<DocumentChunk> chunks) {
         List<DocumentChunk> selected = chunkSelector.select(chunks);
+        if (selected.isEmpty()) {
+            throw AppException.build(ErrorCode.MAINTENANCE_EVIDENCE_NOT_FOUND,
+                    "В документе не найдены сведения о техническом обслуживании");
+        }
         return selected.stream().map(chunk -> "[CHUNK " + chunk.chunkNumber() + "; PAGES "
                 + chunk.pageRange().startPageNumber() + "-" + chunk.pageRange().endPageNumber() + "]\n" + chunk.content())
                 .reduce((left, right) -> left + "\n\n" + right).orElseThrow();

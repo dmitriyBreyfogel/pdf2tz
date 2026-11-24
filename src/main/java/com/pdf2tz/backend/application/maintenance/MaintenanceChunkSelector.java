@@ -14,10 +14,10 @@ public class MaintenanceChunkSelector {
     private final ChunkSemanticSearch semanticSearch;
     private static final List<String> MAINTENANCE = List.of("профилактическ", "техническое обслуживание", "техобслужив", "очистк", "дезинфек", "обработк", "maintenance", "cleaning", "disinfection", "preventive maintenance", "service intervals", "wartung", "reinig", "desinfiz", "sterilisation");
     private static final List<String> CONSUMABLES = List.of("расходн", "принадлежност", "аксессуар", "consumable", "supplies", "verbrauchsmaterial");
-    private static final List<String> NEGATIVE = List.of("содержание", "безопасност", "предупрежден", "эксплуатац", "установк", "описание", "введение", "safety", "safe handling", "s a fe", "operating", "introduction", "introducing", "overview", "einführung", "übersicht");
+    private static final List<String> NEGATIVE = List.of("содержание", "безопасност", "предупрежден", "эксплуатац", "установк", "описание", "введение", "технические данные", "safety", "safe handling", "s a fe", "operating", "introduction", "introducing", "overview", "technical data", "technical specifications", "einführung", "übersicht");
     private static final List<String> SERVICE_ACTIONS = List.of("очист", "очищ", "дезинф", "стерилиз", "обработ", "провер", "замен", "смаз", "калибр", "inspect", "clean", "disinfect", "steriliz", "replace", "calibrat", "reinig", "desinfiz");
     private static final List<String> CARE_ACTIONS = List.of("очист", "очищ", "дезинф", "стерилиз", "обработ", "clean", "disinfect", "steriliz", "reinig", "desinfiz");
-    private static final List<String> DIRECT_MAINTENANCE = List.of("техническое обслуживание", "техобслужив", "preventive maintenance", "technical maintenance", "service interval");
+    private static final List<String> DIRECT_MAINTENANCE = List.of("техническое обслуживание", "техобслужив", "preventive maintenance", "technical maintenance", "service interval", "instandhaltung");
     private static final List<String> NEGATED_MAINTENANCE = List.of("не требует технического обслуживания", "no maintenance", "maintenance-free");
 
     public MaintenanceChunkSelector(ChunkSemanticSearch semanticSearch) {
@@ -31,11 +31,29 @@ public class MaintenanceChunkSelector {
         List<DocumentChunk> ranked = chunks.stream().filter(c -> score(c) > 0)
                 .sorted(Comparator.comparingInt(this::score).reversed().thenComparingInt(DocumentChunk::chunkNumber)).toList();
         var numbers = new LinkedHashSet<Integer>(relevantNumbers);
-        if (ranked.isEmpty() && numbers.isEmpty()) return chunks.stream().limit(1).toList();
+        if (ranked.isEmpty() && numbers.isEmpty()) return List.of();
         ranked.forEach(chunk -> numbers.add(chunk.chunkNumber()));
         expandMaintenanceSections(chunks, numbers);
+        expandFollowingProcedureChunks(chunks, numbers);
         if (!chunks.isEmpty() && !isContents(chunks.get(0))) numbers.add(1); // паспортные данные изделия
         return chunks.stream().filter(c -> numbers.contains(c.chunkNumber())).toList();
+    }
+
+    /** Retain the next part of a root-level procedure split across a page boundary. */
+    private void expandFollowingProcedureChunks(List<DocumentChunk> chunks, LinkedHashSet<Integer> numbers) {
+        var seeds = new LinkedHashSet<>(numbers);
+        for (int index = 0; index < chunks.size() - 1; index++) {
+            DocumentChunk current = chunks.get(index);
+            DocumentChunk next = chunks.get(index + 1);
+            if (seeds.contains(current.chunkNumber())
+                    && current.sectionPath().headings().isEmpty()
+                    && next.sectionPath().headings().isEmpty()
+                    && current.pageRange().endPageNumber() >= next.pageRange().startPageNumber()
+                    && !excluded(next)
+                    && any(next.content().toLowerCase(Locale.ROOT), SERVICE_ACTIONS)) {
+                numbers.add(next.chunkNumber());
+            }
+        }
     }
 
     /**
@@ -81,16 +99,18 @@ public class MaintenanceChunkSelector {
         boolean careAction = any(content, CARE_ACTIONS);
         boolean frequency = containsFrequency(content);
         boolean strongContent = directMaintenance && serviceAction
-                || careAction && (headingSignals > 0 || frequency);
+                || serviceAction && frequency
+                || careAction && headingSignals > 0;
         if (headingSignals == 0 && !strongContent) return 0;
         if (directMaintenance && serviceAction) score += 45;
-        if (careAction && (headingSignals > 0 || frequency)) score += 35;
+        if (serviceAction && frequency) score += 35;
+        if (careAction && headingSignals > 0) score += 35;
         return score;
     }
     private int matches(String text, List<String> terms) { return (int) terms.stream().filter(text::contains).count(); }
     private boolean any(String text, List<String> terms) { return terms.stream().anyMatch(text::contains); }
     private boolean containsFrequency(String content) {
-        return content.matches("(?s).*\\b(?:ежеднев\\p{L}*|еженедел\\p{L}*|ежемесяч\\p{L}*|ежегод\\p{L}*|кажд\\p{L}*|(?:час|месяц|год)\\p{L}*|weekly|monthly|annually|every)\\b.*");
+        return content.matches("(?s).*\\b(?:ежеднев\\p{L}*|еженедел\\p{L}*|ежемесяч\\p{L}*|ежегод\\p{L}*|кажд\\p{L}*|(?:час|месяц|год)\\p{L}*|weekly|monthly|annual(?:ly)?|every|once\\s+(?:a|per)\\s+year)\\b.*");
     }
     private boolean isContents(DocumentChunk chunk) {
         String headings = headings(chunk);

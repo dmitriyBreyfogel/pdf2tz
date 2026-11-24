@@ -9,6 +9,8 @@ import com.pdf2tz.backend.application.pdf.model.chunk.ChunkedDocument;
 import com.pdf2tz.backend.application.pdf.model.chunk.DocumentChunk;
 import com.pdf2tz.backend.application.pdf.model.document.PageRange;
 import com.pdf2tz.backend.application.pdf.model.structure.SectionPath;
+import com.pdf2tz.backend.error.AppException;
+import com.pdf2tz.backend.error.ErrorCode;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -17,10 +19,31 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class MaintenancePlanServiceTest {
+    @Test
+    void rejectsDocumentWithoutMaintenanceEvidenceBeforeCallingLlm() {
+        PdfChunkingPipeline pipeline = mock(PdfChunkingPipeline.class);
+        RouterAiClient client = mock(RouterAiClient.class);
+        when(pipeline.chunk(any())).thenReturn(new ChunkedDocument(List.of(
+                new DocumentChunk(1, SectionPath.root(), PageRange.single(1),
+                        "Product catalogue. A tip can be replaced during surgery.", 12)
+        )));
+        var service = new MaintenancePlanService(pipeline, client,
+                new MaintenanceChunkSelector(chunks -> Set.of()), new MaintenancePlanResponseNormalizer(),
+                new MaintenancePlanDiagnosticsProperties(), mock(RegistrationNumberLookupService.class),
+                new RegistrationNumberPlanEnricher());
+
+        AppException error = assertThrows(AppException.class,
+                () -> service.generate(new byte[]{1}, "openai/gpt-5.6-luna"));
+
+        assertEquals(ErrorCode.MAINTENANCE_EVIDENCE_NOT_FOUND, error.getCode());
+        verifyNoInteractions(client);
+    }
+
     @Test
     void sendsOnlyInternallySelectedMaintenanceContextToPort() throws Exception {
         PdfChunkingPipeline pipeline = mock(PdfChunkingPipeline.class);
