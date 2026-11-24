@@ -5,6 +5,7 @@ Frontend и backend запускаются одной командой из ко
 ```bash
 cp .env.example .env
 # заполните ROUTERAI_API_KEY в .env
+./scripts/install-bge-m3.sh "$(pwd)/.local/models/bge-m3"
 docker compose up --build
 ```
 
@@ -20,13 +21,13 @@ PDF2TZ_FRONTEND_PORT=8088
 
 ## Локальный embeddings-поиск
 
-По умолчанию embeddings выключены. Для многоязычного семантического поиска один раз установите зафиксированную BGE-M3 в локальный каталог:
+Для полного многоязычного отбора фрагментов установите зафиксированную BGE-M3 в локальный каталог **до первого запуска** контейнеров:
 
 ```bash
 ./scripts/install-bge-m3.sh "$(pwd)/.local/models/bge-m3"
 ```
 
-В `.env` задайте:
+В `.env` оставьте включённым поиск и укажите каталог модели на хосте:
 
 ```bash
 PDF2TZ_EMBEDDINGS_ENABLED=true
