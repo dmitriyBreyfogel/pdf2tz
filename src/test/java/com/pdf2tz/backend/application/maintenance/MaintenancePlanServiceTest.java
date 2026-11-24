@@ -81,5 +81,10 @@ class MaintenancePlanServiceTest {
         assertTrue(instruction.getValue().contains("не угадывай применимый режим"));
         assertTrue(instruction.getValue().contains("короткое основное наименование медицинского изделия"));
         assertTrue(instruction.getValue().contains("registrationNumber всегда возвращай null"));
+        assertTrue(instruction.getValue().contains("первоначальной установки"));
+        assertTrue(instruction.getValue().contains("Порог предупреждения не подменяй пределом эксплуатации"));
+        assertTrue(instruction.getValue().contains("не позднее предела"));
+        assertTrue(instruction.getValue().contains("пройди каждый [CHUNK] по порядку"));
+        assertTrue(instruction.getValue().contains("Упаковка, маркировка отправления"));
     }
 }
