@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -25,10 +26,28 @@ class MaintenanceChunkSelectorTest {
 
     @Test
     void rejectsSemanticCandidateFromSafetySection() {
-        MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> Set.of(2));
+        MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> chunks.stream()
+                .filter(chunk -> chunk.chunkNumber() == 2)
+                .map(DocumentChunk::chunkNumber).collect(java.util.stream.Collectors.toSet()));
         DocumentChunk safety = new DocumentChunk(2, new SectionPath(List.of(new com.pdf2tz.backend.application.pdf.model.structure.SectionHeading(1, "Safety instructions", 2))), PageRange.single(2), "Inspect before use", 10);
 
         assertEquals(List.of(), selector.select(List.of(chunk(1, "Device manual"), safety)).stream().map(DocumentChunk::chunkNumber).toList());
+    }
+
+    @Test
+    void sendsOnlyUnmatchedNonExcludedChunksToSemanticSearch() {
+        AtomicReference<List<Integer>> searched = new AtomicReference<>();
+        MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> {
+            searched.set(chunks.stream().map(DocumentChunk::chunkNumber).toList());
+            return Set.of(3);
+        });
+        DocumentChunk safety = withPath(4, List.of(new SectionHeading(1, "Safety instructions", 4)),
+                "General safety information");
+
+        selector.select(List.of(chunk(1, "Device manual"), chunk(2, "Replace the filter every year"),
+                chunk(3, "多语言で記載された保守手順"), safety));
+
+        assertEquals(List.of(1, 3), searched.get());
     }
 
     @Test

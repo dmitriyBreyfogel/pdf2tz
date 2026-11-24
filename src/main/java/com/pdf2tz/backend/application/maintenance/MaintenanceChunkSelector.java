@@ -25,11 +25,10 @@ public class MaintenanceChunkSelector {
     }
 
     public List<DocumentChunk> select(List<DocumentChunk> chunks) {
-        var relevantNumbers = new LinkedHashSet<Integer>(semanticSearch.findRelevantChunkNumbers(chunks));
-        relevantNumbers.removeIf(number -> chunks.stream().filter(chunk -> chunk.chunkNumber() == number)
-                .anyMatch(this::excluded));
         List<DocumentChunk> ranked = chunks.stream().filter(c -> score(c) > 0)
                 .sorted(Comparator.comparingInt(this::score).reversed().thenComparingInt(DocumentChunk::chunkNumber)).toList();
+        List<DocumentChunk> remaining = chunks.stream().filter(chunk -> !excluded(chunk) && score(chunk) == 0).toList();
+        var relevantNumbers = new LinkedHashSet<Integer>(semanticSearch.findRelevantChunkNumbers(remaining));
         var numbers = new LinkedHashSet<Integer>(relevantNumbers);
         if (ranked.isEmpty() && numbers.isEmpty()) return List.of();
         ranked.forEach(chunk -> numbers.add(chunk.chunkNumber()));
