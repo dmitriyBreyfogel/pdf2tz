@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /** Selects maintenance evidence from structural headings and document content. */
 @Component
@@ -19,6 +20,8 @@ public class MaintenanceChunkSelector {
     private static final List<String> CARE_ACTIONS = List.of("очист", "очищ", "дезинф", "стерилиз", "обработ", "clean", "disinfect", "steriliz", "reinig", "desinfiz");
     private static final List<String> DIRECT_MAINTENANCE = List.of("техническое обслуживание", "техобслужив", "preventive maintenance", "technical maintenance", "service interval", "instandhaltung");
     private static final List<String> NEGATED_MAINTENANCE = List.of("не требует технического обслуживания", "no maintenance", "maintenance-free");
+    /** A small edge sample catches split procedures without ranking the entire neighboring chapter. */
+    private static final int BOUNDARY_CONTEXT_CHARS = 800;
 
     public MaintenanceChunkSelector(ChunkSemanticSearch semanticSearch) {
         this.semanticSearch = semanticSearch;
@@ -34,8 +37,56 @@ public class MaintenanceChunkSelector {
         ranked.forEach(chunk -> numbers.add(chunk.chunkNumber()));
         expandMaintenanceSections(chunks, numbers);
         expandFollowingProcedureChunks(chunks, numbers);
+        expandSplitContinuations(chunks, numbers);
         if (!chunks.isEmpty() && !isContents(chunks.get(0))) numbers.add(1); // паспортные данные изделия
         return chunks.stream().filter(c -> numbers.contains(c.chunkNumber())).toList();
+    }
+
+    /** A token limit can cut a sentence or heading between adjacent root-level chunks. */
+    private void expandSplitContinuations(List<DocumentChunk> chunks, LinkedHashSet<Integer> numbers) {
+        Set<Integer> frontier = Set.copyOf(numbers);
+        // One bridge chunk can separate a selected procedure from its heading or final steps.
+        for (int step = 0; step < 2 && !frontier.isEmpty(); step++) {
+            var additions = new LinkedHashSet<Integer>();
+            for (int index = 0; index < chunks.size() - 1; index++) {
+                DocumentChunk current = chunks.get(index);
+                DocumentChunk next = chunks.get(index + 1);
+                if (!isSplitContinuation(current, next)) continue;
+                if (frontier.contains(current.chunkNumber()) && !excluded(next)
+                        && hasServiceActionNearStart(next)) additions.add(next.chunkNumber());
+                if (frontier.contains(next.chunkNumber()) && !excluded(current)
+                        && hasServiceActionNearEnd(current)) additions.add(current.chunkNumber());
+            }
+            additions.removeAll(numbers);
+            numbers.addAll(additions);
+            frontier = additions;
+        }
+    }
+
+    private boolean isSplitContinuation(DocumentChunk current, DocumentChunk next) {
+        if (!current.sectionPath().headings().isEmpty() || !next.sectionPath().headings().isEmpty()
+                || current.pageRange().endPageNumber() < next.pageRange().startPageNumber()) return false;
+        String tail = current.content().stripTrailing();
+        String head = next.content().stripLeading();
+        if (tail.isEmpty() || head.isEmpty() || ".!?。！？".indexOf(tail.charAt(tail.length() - 1)) >= 0) return false;
+        int first = head.codePointAt(0);
+        String lastLine = tail.substring(tail.lastIndexOf('\n') + 1).strip();
+        boolean shortTrailingLine = lastLine.split("\\s+").length <= 4;
+        return Character.isLowerCase(first) || ".,;:)-".indexOf(first) >= 0
+                || Character.isLetter(first) && !Character.isUpperCase(first)
+                || shortTrailingLine && Character.isUpperCase(first);
+    }
+
+    private boolean hasServiceActionNearStart(DocumentChunk chunk) {
+        String content = chunk.content();
+        return any(content.substring(0, Math.min(content.length(), BOUNDARY_CONTEXT_CHARS))
+                .toLowerCase(Locale.ROOT), SERVICE_ACTIONS);
+    }
+
+    private boolean hasServiceActionNearEnd(DocumentChunk chunk) {
+        String content = chunk.content();
+        return any(content.substring(Math.max(0, content.length() - BOUNDARY_CONTEXT_CHARS))
+                .toLowerCase(Locale.ROOT), SERVICE_ACTIONS);
     }
 
     /** Retain the next part of a root-level procedure split across a page boundary. */

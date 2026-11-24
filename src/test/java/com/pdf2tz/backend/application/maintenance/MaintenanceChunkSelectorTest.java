@@ -75,6 +75,31 @@ class MaintenanceChunkSelectorTest {
     }
 
     @Test
+    void retainsBothSidesOfProcedureSplitWithoutFollowingPartsList() {
+        MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> Set.of());
+        List<DocumentChunk> chunks = List.of(
+                new DocumentChunk(1, SectionPath.root(), PageRange.single(8), "Device manual.\nReplacement Procedures\nValleylab", 20),
+                new DocumentChunk(2, SectionPath.root(), PageRange.single(8), "Argon tank replacement. Inspect and replace every year.\nWarning\nUse", 20),
+                new DocumentChunk(3, SectionPath.root(), PageRange.single(8), "only approved gas.\nStep 1 – Remove the gas tank.\nStep 2 – Replace the gas tank.", 20),
+                new DocumentChunk(4, SectionPath.root(), PageRange.single(8), "123 456\nSpare parts catalogue", 20)
+        );
+
+        assertEquals(List.of(1, 2, 3), selector.select(chunks).stream().map(DocumentChunk::chunkNumber).toList());
+    }
+
+    @Test
+    void doesNotExpandUnrelatedSplitNearMaintenanceChunk() {
+        MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> Set.of());
+        List<DocumentChunk> chunks = List.of(
+                new DocumentChunk(1, SectionPath.root(), PageRange.single(8),
+                        "Inspect the device every year.\n" + "Technical specifications. ".repeat(50) + "\nValleylab", 20),
+                new DocumentChunk(2, SectionPath.root(), PageRange.single(8), "Argon gas supply description and electrical characteristics.", 20)
+        );
+
+        assertEquals(List.of(1), selector.select(chunks).stream().map(DocumentChunk::chunkNumber).toList());
+    }
+
+    @Test
     void doesNotTreatCatalogueUseAsMaintenanceEvidence() {
         MaintenanceChunkSelector selector = new MaintenanceChunkSelector(chunks -> Set.of());
 

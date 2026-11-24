@@ -89,6 +89,9 @@ class MaintenanceChunkSelectionInstructionRegressionTest {
 
         assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("inspected and functionally checked once a year")));
         assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("Clean the power cord with a damp cloth")));
+        assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("Power Switch Replacement")));
+        assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("AC Inline Filter Replacement")));
+        assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("Step 1 – Remove the gas tank")));
     }
 
     @Test
