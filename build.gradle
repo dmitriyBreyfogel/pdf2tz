@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'com.pdf2tz'
-version = '0.5.5'
+version = '0.5.6'
 description = 'pdf2tz'
 
 java {
