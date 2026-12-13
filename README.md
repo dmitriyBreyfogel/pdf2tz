@@ -22,7 +22,7 @@ git submodule update --init --recursive
    cp .env.example .env
    ```
 
-   В `.env` задайте `ROUTERAI_API_KEY=ваш_ключ`. Файл `.env` исключён из Git. Не вставляйте ключ во frontend, `VITE_*` переменные, README или Dockerfile. `ROUTERAI_BASE_URL` обычно оставляют равным `https://routerai.ru/api/v1`.
+   В `.env` задайте `ROUTERAI_API_KEY=ваш_ключ`. Если порт `8080` уже занят, измените `PDF2TZ_FRONTEND_PORT`, например на `8088`, и используйте этот порт в адресах ниже. Файл `.env` исключён из Git. Не вставляйте ключ во frontend, `VITE_*` переменные, README или Dockerfile. `ROUTERAI_BASE_URL` обычно оставляют равным `https://routerai.ru/api/v1`.
 
 2. Один раз установите закреплённую ONNX-модель BGE-M3 в каталог, указанный как `PDF2TZ_EMBEDDING_MODEL_HOST_PATH` в `.env`:
 
