@@ -75,6 +75,32 @@ class MaintenanceChunkSelectionInstructionRegressionTest {
                 () -> selected.stream().map(chunk -> chunk.chunkNumber() + ":" + chunk.sectionPath().headings()).toList().toString());
     }
 
+    @Test
+    void retainsLampReplacementInXenonNovaInstruction() throws Exception {
+        List<DocumentChunk> selected = selector.select(chunkingPipeline.chunk(content("1373196.pdf")).chunks());
+
+        assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("Carefully remove the xenon lamp")));
+        assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("Thoroughly clean the complete heat sink")));
+    }
+
+    @Test
+    void retainsAnnualInspectionAndPowerCordCleaningInEnglishServiceManual() throws Exception {
+        List<DocumentChunk> selected = selector.select(chunkingPipeline.chunk(content("1373407.pdf")).chunks());
+
+        assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("inspected and functionally checked once a year")));
+        assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("Clean the power cord with a damp cloth")));
+        assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("Power Switch Replacement")));
+        assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("AC Inline Filter Replacement")));
+        assertTrue(selected.stream().anyMatch(chunk -> chunk.content().contains("Step 1 – Remove the gas tank")));
+    }
+
+    @Test
+    void rejectsProductCatalogueWithoutMaintenanceInstructions() throws Exception {
+        List<DocumentChunk> selected = selector.select(chunkingPipeline.chunk(content("1373702.pdf")).chunks());
+
+        assertTrue(selected.isEmpty());
+    }
+
     private byte[] content(String name) throws Exception {
         return Files.readAllBytes(Path.of(System.getenv("PDF_INSTRUCTION_DIRECTORY"), name));
     }

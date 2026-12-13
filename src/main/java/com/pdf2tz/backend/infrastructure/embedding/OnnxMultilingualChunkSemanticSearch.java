@@ -29,6 +29,8 @@ import java.util.stream.Collectors;
 @Component
 @ConditionalOnProperty(prefix = "pdf2tz.embeddings", name = "enabled", havingValue = "true")
 public class OnnxMultilingualChunkSemanticSearch implements ChunkSemanticSearch {
+    private static final int WINDOW_TOKENS = 256;
+    private static final int WINDOW_OVERLAP_TOKENS = 32;
     private static final List<String> QUERIES = List.of(
             "medical device technical maintenance periodic inspection preventive service",
             "medical device cleaning disinfection sterilization maintenance procedure",
@@ -52,7 +54,12 @@ public class OnnxMultilingualChunkSemanticSearch implements ChunkSemanticSearch 
         Path modelDirectory = Path.of(properties.modelPath()).toAbsolutePath().normalize();
         requireModelFiles(modelDirectory);
         try {
-            this.tokenizer = HuggingFaceTokenizer.newInstance(modelDirectory);
+            this.tokenizer = HuggingFaceTokenizer.newInstance(modelDirectory, Map.of(
+                    "truncation", "longest_first",
+                    "maxLength", Integer.toString(WINDOW_TOKENS),
+                    "stride", Integer.toString(WINDOW_OVERLAP_TOKENS),
+                    "withOverflowingTokens", "true"
+            ));
             this.session = OrtEnvironment.getEnvironment().createSession(modelDirectory.resolve("model.onnx").toString(), new OrtSession.SessionOptions());
             this.queryVectors = embedBatch(QUERIES);
             this.contrastQueryVectors = embedBatch(CONTRAST_QUERIES);
@@ -63,28 +70,40 @@ public class OnnxMultilingualChunkSemanticSearch implements ChunkSemanticSearch 
 
     @Override
     public Set<Integer> findRelevantChunkNumbers(List<DocumentChunk> chunks) {
-        List<float[]> vectors = new ArrayList<>();
-        for (int offset = 0; offset < chunks.size(); offset += properties.batchSize()) {
-            List<String> texts = chunks.subList(offset, Math.min(offset + properties.batchSize(), chunks.size())).stream()
-                    .map(chunk -> compact(chunk.content())).toList();
-            vectors.addAll(embedBatch(texts));
+        if (chunks.isEmpty()) {
+            return Set.of();
         }
-        List<ScoredChunk> candidates = new ArrayList<>();
-        for (int index = 0; index < chunks.size(); index++) {
-            DocumentChunk chunk = chunks.get(index);
-            float[] vector = vectors.get(index);
-            double similarity = queryVectors.stream().mapToDouble(query -> cosine(query, vector)).max().orElse(0);
-            double contrast = contrastQueryVectors.stream().mapToDouble(query -> cosine(query, vector)).max().orElse(0);
-            if (similarity >= properties.similarityThreshold() && similarity - contrast >= properties.contrastMargin()) {
-                candidates.add(new ScoredChunk(chunk.chunkNumber(), similarity));
+        List<Window> windows = new ArrayList<>();
+        for (DocumentChunk chunk : chunks) {
+            Encoding encoding = tokenizer.encode(chunk.content());
+            windows.add(new Window(chunk.chunkNumber(), encoding));
+            for (Encoding overflow : encoding.getOverflowing()) {
+                windows.add(new Window(chunk.chunkNumber(), overflow));
             }
         }
-        return candidates.stream().sorted(Comparator.comparingDouble(ScoredChunk::similarity).reversed())
+        Map<Integer, Double> similarities = new HashMap<>();
+        for (int offset = 0; offset < windows.size(); offset += properties.batchSize()) {
+            List<Window> batch = windows.subList(offset, Math.min(offset + properties.batchSize(), windows.size()));
+            List<float[]> vectors = embedEncodings(batch.stream().map(Window::encoding).toArray(Encoding[]::new));
+            for (int index = 0; index < batch.size(); index++) {
+                float[] vector = vectors.get(index);
+                double similarity = queryVectors.stream().mapToDouble(query -> cosine(query, vector)).max().orElse(0);
+                double contrast = contrastQueryVectors.stream().mapToDouble(query -> cosine(query, vector)).max().orElse(0);
+                if (similarity >= properties.similarityThreshold() && similarity - contrast >= properties.contrastMargin()) {
+                    similarities.merge(batch.get(index).chunkNumber(), similarity, Math::max);
+                }
+            }
+        }
+        return similarities.entrySet().stream().map(entry -> new ScoredChunk(entry.getKey(), entry.getValue()))
+                .sorted(Comparator.comparingDouble(ScoredChunk::similarity).reversed())
                 .limit(properties.maxCandidates()).map(ScoredChunk::chunkNumber).collect(Collectors.toSet());
     }
 
     private List<float[]> embedBatch(List<String> texts) {
-        Encoding[] encodings = tokenizer.batchEncode(texts);
+        return embedEncodings(tokenizer.batchEncode(texts));
+    }
+
+    private List<float[]> embedEncodings(Encoding[] encodings) {
         int maxLength = java.util.Arrays.stream(encodings).mapToInt(encoding -> encoding.getIds().length).max().orElseThrow();
         long[] ids = new long[encodings.length * maxLength];
         long[] attentionMask = new long[encodings.length * maxLength];
@@ -131,15 +150,6 @@ public class OnnxMultilingualChunkSemanticSearch implements ChunkSemanticSearch 
         return normalized;
     }
 
-    private static String compact(String content) {
-        // This is retrieval metadata only: the complete chunk is retained for the LLM.
-        // The serialized section path is at the beginning, while table notes often end a
-        // chunk. Keeping both allows CPU inference to stay bounded for very large manuals.
-        int limit = 420;
-        if (content.length() <= limit) return content;
-        return content.substring(0, 320) + "\n…\n" + content.substring(content.length() - 90);
-    }
-
     private static void requireModelFiles(Path modelDirectory) {
         if (modelDirectory.toString().isBlank() || !Files.isRegularFile(modelDirectory.resolve("model.onnx"))
                 || !Files.isRegularFile(modelDirectory.resolve("tokenizer.json"))) {
@@ -153,4 +163,5 @@ public class OnnxMultilingualChunkSemanticSearch implements ChunkSemanticSearch 
     }
 
     private record ScoredChunk(int chunkNumber, double similarity) { }
+    private record Window(int chunkNumber, Encoding encoding) { }
 }
