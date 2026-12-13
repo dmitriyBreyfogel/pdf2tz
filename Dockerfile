@@ -1,4 +1,4 @@
-FROM eclipse-temurin:17-jdk-jammy AS build
+FROM eclipse-temurin:21-jdk-jammy AS build
 WORKDIR /workspace
 
 COPY gradlew settings.gradle build.gradle ./
@@ -8,7 +8,7 @@ RUN chmod +x gradlew && ./gradlew dependencies --no-daemon
 COPY src ./src
 RUN ./gradlew bootJar --no-daemon
 
-FROM eclipse-temurin:17-jre-jammy
+FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
 
 # Росздравнадзор использует цепочку НУЦ Минцифры, отсутствующую в стандартном JDK trust store.
