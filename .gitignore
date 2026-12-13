@@ -40,3 +40,9 @@ out/
 .env.*
 !.env.example
 .local/
+
+# Keep generated model evaluation artifacts local.
+docs/**/*.json
+docs/**/*.docx
+docs/**/*.pdf
+docs/**/selected-context.txt
